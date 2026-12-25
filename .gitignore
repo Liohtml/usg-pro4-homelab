@@ -1,5 +1,7 @@
 build/
 out/
+# Zustand lokaler Werkzeuge
+.omc/
 # enthalten MAC-Adressen und Seriennummern
 printenv*.txt
 usg-probe*.txt
