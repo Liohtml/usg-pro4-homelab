@@ -2,7 +2,7 @@
 
 Eigene Firmware auf Basis von OpenWrt 25.12.7 für das Ubiquiti UniFi Security Gateway Pro 4 (Cavium CN6120, 2 × 1 GHz, 2 GB RAM).
 
-**Stand: noch nie auf echter Hardware gelaufen.** Starte sie deshalb zuerst nur im RAM (Schritt 3) und installiere erst, wenn alle Tests aus Schritt 5 bestanden sind.
+**Stand: Der Start im RAM läuft auf echter Hardware, installiert wurde noch nicht.** Starte sie deshalb zuerst nur im RAM (Schritt 3) und installiere erst, wenn alle Tests aus Schritt 5 bestanden sind.
 
 ## Was du brauchst
 
@@ -35,10 +35,10 @@ Keine Befehle wie `saveenv`, `erase`, `protect` oder `update` benutzen. Der Boot
 ## 3. Nur im RAM starten
 
     usb start
-    fatload usb 0:1 $loadaddr usg-ram.bin
+    fatload usb 0:1 $(loadaddr) usg-ram.bin
     bootoctlinux 0 numcores=2 endbootargs mem=0
 
-Meldet `fatload` einen Fehler, `$(loadaddr)` statt `$loadaddr` schreiben. Rund 8 Sekunden Pause beim Start sind normal.
+Rund 8 Sekunden Pause beim Start sind normal.
 
 Dabei wird nichts überschrieben. Strom weg, und das Original ist wieder da. Wenn der Start durch ist, Enter drücken.
 

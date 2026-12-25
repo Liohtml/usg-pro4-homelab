@@ -6,22 +6,34 @@ Dieses Projekt wurde in einem Claude-Chat begonnen. Hier steht alles, was zum We
 
 Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Homelab, nicht als einziger Internet-Router. Die Bedienung steht in `README.md`.
 
-## Stand
+## Stand (25.12.2026)
 
-- Repository: https://github.com/Liohtml/usg-pro4-homelab (öffentlich, seit 25.12.2026). Der erste Bau läuft über Actions, Ergebnis dort nachsehen.
-- **Unser Image ist noch nicht auf echter Hardware getestet.** Den Patch 0001 haben zwei Leute im PR erfolgreich getestet, siehe unten.
-- Commits laufen über die GitHub-noreply-Adresse, nur in diesem Repository eingestellt. Bei einem neuen Klon wieder setzen.
-- Beim Nutzer vorhanden: Gerät (vermutlich, nachfragen), ein USB-Stick und ein Kabel. Offen ist, ob es das Stromkabel (C5, Kleeblatt) oder das Konsolenkabel (USB auf RJ45) ist. Beide werden gebraucht.
-- Der Rechner des Nutzers läuft mit Windows.
+- Repository: https://github.com/Liohtml/usg-pro4-homelab (öffentlich). Commits laufen über die GitHub-noreply-Adresse, nur in diesem Repository eingestellt. Bei einem neuen Klon wieder setzen. Dateien immer einzeln stagen, nie `git add -A`.
+- **Bau:** erfolgreich (Actions-Lauf 51829431476, Commit 8062b85, 52 Minuten). Das Image liegt lokal in `out/`, die Prüfsummen stimmen.
+- **RAM-Start auf dem echten Gerät erfolgreich.** Geprüft: beide Kerne, 2 GB RAM, eMMC mit p1 bis p3, USB-Stick, LAN 1 und WAN 1 mit 1000 Mbit, DHCP auf beiden Seiten, Internet, DNS, IPv6-Adresse am WAN, SSH, Weboberfläche mit HTTPS, Messwerte auf Port 9100. Der Schreibzähler des eMMC blieb auf 0.
+- **Noch nicht installiert.** `usg-backup` läuft oder ist gelaufen, Ergebnis vor dem Weitermachen prüfen (`FERTIG`?).
+- Mitschnitte (Originalstart, `printenv`, RAM-Start) und eine Kopie von boot0, boot1 und eeprom liegen außerhalb des Repositorys im Nachbarordner `konsole/`. Sie enthalten MAC-Adresse und Seriennummer.
+- Der Rechner des Nutzers läuft mit Windows und WSL.
+
+### Konsole
+
+- Dem USB-Konsolenkabel (Prolific, COM9) fehlt die **Masse**. Es geht nur mit einer zusätzlichen festen Verbindung zwischen Laptop- und USG-Gehäuse. Ohne sie kippen Zeichen, dann nie im Bootloader tippen.
+- Vor jedem Befehl im Bootloader das Echo mit dem Gesendeten vergleichen, erst dann Enter schicken.
+- `bootdelay` ist 0: ab der Meldung `U-Boot` laufend Leerzeichen senden, dann hält er an.
+- `printenv`: `bootcmd` lädt `vmlinux.64` vom eMMC (passt), `loadaddr=0x20000000`.
+
+### Offene Mängel
+
+- **Werbefilter:** adblock lädt die Listen nur beim Start. Ist WAN da noch nicht verbunden, bleibt er leer (0 Domains). Abhilfe vermutlich `adb_trigger='wan'` in `90-homelab`, noch nicht getestet.
+- **HTTPS-Zertifikat:** wird im RAM-System mit falscher Uhrzeit erzeugt (gültig 2001 bis 2002). Nach der Installation prüfen, ob das dort auch passiert.
+- **Temperatur:** kein `hwmon`, es lässt sich nichts auslesen.
 
 ## Nächste Schritte
 
-1. Nutzer fragen, welches Kabel er hat (Strom C5 oder Konsole).
-2. Actions-Lauf beobachten, Baufehler beheben.
-3. Artefakt `usg-pro4-homelab` herunterladen, Prüfsummen vergleichen, `usg-ram.bin` und `usg-install.tar` auf den FAT32-Stick.
-4. Serielle Konsole (115200, 8N1): Startprotokoll und `printenv` mitschneiden und als Datei sichern. In `bootcmd` muss `vmlinux.64` vorkommen, sonst nicht installieren.
-5. RAM-Start, `usg-backup`, `usg-probe`, Tests. Siehe README, Schritte 3 bis 5.
-6. Erst danach installieren.
+1. Sicherung prüfen und den Ordner `usg-backup-1` zusätzlich auf den PC kopieren.
+2. Restliche Tests aus README, Schritt 5: LAN 2, Tempo, Lüfter und Wärme nach 30 Minuten, `usg-probe`.
+3. Mängel oben beheben, neu bauen, Image im RAM kurz gegenprüfen.
+4. Installieren, nur nach ausdrücklichem Ja des Nutzers direkt davor.
 
 ## Sicherheitsregeln
 
@@ -48,7 +60,7 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 - `homelab-vlans`: apply, confirm, rollback und automatische Rücknahme.
 - `usg-backup` und `usg-restore` unter busybox ash mit Testdateien, auch mit fehlerhaftem Lesen, defekter Sicherung und laufendem System. Alle Pfade lassen sich über Umgebungsvariablen umlenken (`EMMC`, `PROC_MTD`, `MTD_DEV`, `PROC_MOUNTS`).
 
-Nicht geprüft: vollständiger Bau, GitHub-Workflow, RAM-Start, Netzwerkports, `sysupgrade`, IPv6.
+Auf dem Gerät geprüft: siehe Stand. Nicht geprüft: LAN 2, WAN 2, SFP, Durchsatz, `homelab-vlans` und `usg-restore` auf dem Gerät, `sysupgrade`, IPv6 fürs LAN.
 
 ## Fremde Tests auf echter Hardware
 
