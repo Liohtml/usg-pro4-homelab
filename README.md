@@ -38,6 +38,8 @@ Keine Befehle wie `saveenv`, `erase`, `protect` oder `update` benutzen. Der Boot
     fatload usb 0:1 $loadaddr usg-ram.bin
     bootoctlinux 0 numcores=2 endbootargs mem=0
 
+Meldet `fatload` einen Fehler, `$(loadaddr)` statt `$loadaddr` schreiben. Rund 8 Sekunden Pause beim Start sind normal.
+
 Dabei wird nichts überschrieben. Strom weg, und das Original ist wieder da. Wenn der Start durch ist, Enter drücken.
 
 ## 4. Original sichern
