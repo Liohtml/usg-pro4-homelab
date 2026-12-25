@@ -95,7 +95,7 @@ Das spielt das Original zurück. Der Bootloader wird dabei nie angefasst.
 
 - Weboberfläche auf Deutsch mit HTTPS
 - WireGuard, auch mit QR-Code fürs Handy
-- Werbefilter (adblock), ab Werk aktiv
+- Werbefilter (adblock), ab Werk aktiv. Lädt seine Listen, sobald WAN verbunden ist, und täglich um 4:30 Uhr neu.
 - SQM gegen Lag. Dafür unter *Netzwerk → Firewall* die Software-Beschleunigung ausschalten, beides zusammen geht nicht.
 - Messwerte für Prometheus/Grafana unter `http://10.10.1.1:9100/metrics`, Verbrauch pro Gerät in der Oberfläche
 - Wake-on-LAN, LLDP, iperf3, tcpdump, htop

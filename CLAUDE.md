@@ -10,9 +10,11 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 
 - Repository: https://github.com/Liohtml/usg-pro4-homelab (öffentlich). Commits laufen über die GitHub-noreply-Adresse, nur in diesem Repository eingestellt. Bei einem neuen Klon wieder setzen. Dateien immer einzeln stagen, nie `git add -A`.
 - **Bau:** erfolgreich (Actions-Lauf 51829431476, Commit 8062b85, 52 Minuten). Das Image liegt lokal in `out/`, die Prüfsummen stimmen.
-- **RAM-Start auf dem echten Gerät erfolgreich.** Geprüft: beide Kerne, 2 GB RAM, eMMC mit p1 bis p3, USB-Stick, LAN 1 und WAN 1 mit 1000 Mbit, DHCP auf beiden Seiten, Internet, DNS, IPv6-Adresse am WAN, SSH, Weboberfläche mit HTTPS, Messwerte auf Port 9100. Der Schreibzähler des eMMC blieb auf 0.
-- **Noch nicht installiert.** `usg-backup` läuft oder ist gelaufen, Ergebnis vor dem Weitermachen prüfen (`FERTIG`?).
-- Mitschnitte (Originalstart, `printenv`, RAM-Start) und eine Kopie von boot0, boot1 und eeprom liegen außerhalb des Repositorys im Nachbarordner `konsole/`. Sie enthalten MAC-Adresse und Seriennummer.
+- **RAM-Start auf dem echten Gerät erfolgreich.** Geprüft: beide Kerne, 2 GB RAM, eMMC mit p1 bis p3, USB-Stick, LAN 1 und WAN 1 mit 1000 Mbit, DHCP auf beiden Seiten, Internet, DNS, IPv6-Adresse am WAN, SSH, Weboberfläche mit HTTPS, Messwerte auf Port 9100. Die Lüfter drehen, das Gehäuse war nach rund 25 Minuten nicht heiß (Angabe des Nutzers). Der Schreibzähler des eMMC blieb auf 0.
+- **Sicherung gut:** `usg-backup` meldete `FERTIG`, beide Lesevorgänge identisch. Sie liegt auf dem Stick (`usg-backup-1`) und als geprüfte Kopie auf dem PC in `konsole/usg-backup-1`.
+- **Tempo:** Laptop zu USG 529 Mbit/s, USG zu Laptop 941 Mbit/s (iperf3 direkt mit dem USG). Internet-Download durchs USG 93 Mbit/s bei höchstens 14 % Last auf einem Kern, da begrenzt also nicht das USG. Reines Routing mit Gigabit ist nicht gemessen, dafür fehlt ein PC hinter WAN.
+- **Noch nicht installiert.** Es braucht ein ausdrückliches Ja des Nutzers direkt davor.
+- Mitschnitte (Originalstart, `printenv`, RAM-Start) und eine Kopie von boot0, boot1 und eeprom liegen außerhalb des Repositorys im Nachbarordner `konsole/`. Sie enthalten MAC-Adresse und Seriennummer. Dort liegt auch `usg-probe.txt`.
 - Der Rechner des Nutzers läuft mit Windows und WSL.
 
 ### Konsole
@@ -24,16 +26,15 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 
 ### Offene Mängel
 
-- **Werbefilter:** adblock lädt die Listen nur beim Start. Ist WAN da noch nicht verbunden, bleibt er leer (0 Domains). Abhilfe vermutlich `adb_trigger='wan'` in `90-homelab`, noch nicht getestet.
-- **HTTPS-Zertifikat:** wird im RAM-System mit falscher Uhrzeit erzeugt (gültig 2001 bis 2002). Nach der Installation prüfen, ob das dort auch passiert.
-- **Temperatur:** kein `hwmon`, es lässt sich nichts auslesen.
+- **Werbefilter (behoben, im neuen Bau noch gegenprüfen):** adblock lud die Listen nur einmal beim Start und blieb leer, wenn WAN später kam. `90-homelab` setzt jetzt `adb_trigger='wan'` und lädt täglich um 4:30 Uhr neu. Beides am laufenden Gerät getestet: 340 863 Domains statt 0.
+- **HTTPS-Zertifikat:** Im RAM-System gültig von 2001 bis 2002, weil dort alle Dateien das Datum 1970 tragen und das Gerät keine Uhr mit Batterie hat. Im Installationspaket tragen die Dateien das Baudatum, danach stellt `sysfixtime` die Uhr. Es sollte dort also stimmen, nach der Installation prüfen.
+- **Temperatur:** kein `hwmon`, es lässt sich nichts auslesen. Am I2C-Bus 0 antworten 0x33, 0x4d, 0x4e und 0x53. 0x4d und 0x4e könnten Temperaturfühler sein, noch nicht untersucht.
 
 ## Nächste Schritte
 
-1. Sicherung prüfen und den Ordner `usg-backup-1` zusätzlich auf den PC kopieren.
-2. Restliche Tests aus README, Schritt 5: LAN 2, Tempo, Lüfter und Wärme nach 30 Minuten, `usg-probe`.
-3. Mängel oben beheben, neu bauen, Image im RAM kurz gegenprüfen.
-4. Installieren, nur nach ausdrücklichem Ja des Nutzers direkt davor.
+1. LAN 2 testen (Kabel umstecken).
+2. Neuen Bau abwarten, Prüfsummen vergleichen, beide Dateien auf den Stick, im RAM kurz gegenprüfen (vor allem den Werbefilter).
+3. Installieren, nur nach ausdrücklichem Ja des Nutzers direkt davor.
 
 ## Sicherheitsregeln
 
@@ -60,7 +61,7 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 - `homelab-vlans`: apply, confirm, rollback und automatische Rücknahme.
 - `usg-backup` und `usg-restore` unter busybox ash mit Testdateien, auch mit fehlerhaftem Lesen, defekter Sicherung und laufendem System. Alle Pfade lassen sich über Umgebungsvariablen umlenken (`EMMC`, `PROC_MTD`, `MTD_DEV`, `PROC_MOUNTS`).
 
-Auf dem Gerät geprüft: siehe Stand. Nicht geprüft: LAN 2, WAN 2, SFP, Durchsatz, `homelab-vlans` und `usg-restore` auf dem Gerät, `sysupgrade`, IPv6 fürs LAN.
+Auf dem Gerät geprüft: siehe Stand. Nicht geprüft: LAN 2, WAN 2, SFP, Routing mit Gigabit, `homelab-vlans` und `usg-restore` auf dem Gerät, `sysupgrade`, IPv6 fürs LAN.
 
 ## Fremde Tests auf echter Hardware
 

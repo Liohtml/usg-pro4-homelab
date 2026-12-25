@@ -46,6 +46,16 @@ if [ -e /etc/config/prometheus-node-exporter-lua ]; then
 	uci commit prometheus-node-exporter-lua
 fi
 
+# Werbefilter: Listen laden, sobald WAN verbunden ist. Ohne das versucht es
+# adblock nur einmal beim Start und bleibt leer, wenn WAN spaeter kommt.
+# Dazu taeglich neu laden, damit die Listen aktuell bleiben.
+if [ -e /etc/config/adblock ]; then
+	uci set adblock.global.adb_trigger='wan'
+	uci commit adblock
+	mkdir -p /etc/crontabs
+	echo '30 4 * * * /etc/init.d/adblock reload' >> /etc/crontabs/root
+fi
+
 if [ -e /etc/config/uhttpd ]; then
 	uci set uhttpd.main.redirect_https='1'
 	uci commit uhttpd
