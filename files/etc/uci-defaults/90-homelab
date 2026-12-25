@@ -1,0 +1,59 @@
+#!/bin/sh
+# Grundeinstellungen, nur beim allerersten Start.
+# /etc/config/homelab ueberlebt Updates und verhindert, dass ein
+# sysupgrade eigene Einstellungen wieder ueberschreibt.
+
+[ -e /etc/config/homelab ] && exit 0
+
+uci -q batch <<-EOF
+	set system.@system[0].hostname='usg-lab'
+	set system.@system[0].zonename='Europe/Berlin'
+	set system.@system[0].timezone='CET-1CEST,M3.5.0,M10.5.0/3'
+	commit system
+EOF
+
+# LAN: eth0 + eth1 auf 10.10.1.1, damit es hinter FritzBox, Speedport
+# oder einem bestehenden 192.168.1.x-Netz keinen Adresskonflikt gibt.
+uci -q delete network.lan.netmask
+uci -q delete network.lan.ipaddr
+uci add_list network.lan.ipaddr='10.10.1.1/24'
+
+# WAN: nur eth2 (RJ45-Buchse WAN 1). eth3 bleibt frei fuer zweites WAN
+# oder SFP-Tests, statt mit eth2 gebrueckt zu sein.
+i=0
+while name="$(uci -q get network.@device[$i].name)"; do
+	if [ "$name" = "br-wan" ]; then
+		uci delete network.@device[$i]
+		break
+	fi
+	i=$((i + 1))
+done
+uci set network.wan.device='eth2'
+uci -q get network.wan6 >/dev/null && uci set network.wan6.device='eth2'
+
+# Pakete auf beide Kerne verteilen
+uci set network.globals.packet_steering='1'
+uci commit network
+
+# Software-Beschleunigung fuer NAT. Vertraegt sich nicht mit SQM:
+# wer SQM einschaltet, schaltet das hier aus.
+uci set firewall.@defaults[0].flow_offloading='1'
+uci commit firewall
+
+# Messwerte fuer Prometheus im LAN unter Port 9100
+if [ -e /etc/config/prometheus-node-exporter-lua ]; then
+	uci set prometheus-node-exporter-lua.main.listen_interface='lan'
+	uci commit prometheus-node-exporter-lua
+fi
+
+if [ -e /etc/config/uhttpd ]; then
+	uci set uhttpd.main.redirect_https='1'
+	uci commit uhttpd
+fi
+
+touch /etc/config/homelab
+uci set homelab.setup='homelab'
+uci set homelab.setup.version='1'
+uci commit homelab
+
+exit 0

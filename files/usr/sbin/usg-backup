@@ -1,0 +1,99 @@
+#!/bin/sh
+# usg-backup: sichert internen Speicher (eMMC) und Boot-Flash auf USB.
+# Liest alles zweimal und bricht ab, wenn die Daten nicht gleich sind.
+#
+#   usg-backup [ZIELORDNER]     ohne Angabe: erster USB-Stick (/dev/sda1)
+
+EMMC="${EMMC:-/dev/mmcblk0}"
+PROC_MTD="${PROC_MTD:-/proc/mtd}"
+MTD_DEV="${MTD_DEV:-/dev/mtd}"
+STICK="${STICK:-/dev/sda1}"
+
+die() { echo "FEHLER: $*" >&2; exit 1; }
+
+drop_cache() {
+	sync
+	# Zweites Lesen soll vom Chip kommen, nicht aus dem RAM
+	[ -w /proc/sys/vm/drop_caches ] && echo 3 > /proc/sys/vm/drop_caches
+}
+
+# Liest $1 komplett nach stdout und merkt sich Lesefehler in $RC
+read_dev() { dd if="$1" bs=1048576 2>/dev/null || echo fail > "$RC"; }
+
+hash_of() { sha256sum | cut -d' ' -f1; }
+
+[ -e "$EMMC" ] || die "$EMMC nicht gefunden, der interne Speicher wird nicht erkannt."
+
+TARGET="$1"
+if [ -z "$TARGET" ]; then
+	TARGET=/mnt/usb
+	mkdir -p "$TARGET"
+	if ! grep -q " $TARGET " /proc/mounts; then
+		[ -b "$STICK" ] || die "Kein USB-Stick unter $STICK gefunden."
+		mount "$STICK" "$TARGET" || die "USB-Stick laesst sich nicht einbinden."
+	fi
+fi
+[ -d "$TARGET" ] || die "Ordner $TARGET gibt es nicht."
+
+if [ -b "$EMMC" ]; then
+	bytes=$(($(cat "/sys/class/block/${EMMC##*/}/size") * 512))
+else
+	bytes=$(wc -c < "$EMMC")
+fi
+need=$((bytes / 1024))
+free=$(df -k "$TARGET" | tail -n 1 | awk '{print $4}')
+[ "$free" -ge "$need" ] || die "Zu wenig Platz: $((need / 1024)) MB noetig, $((free / 1024)) MB frei."
+
+OUT="$TARGET/usg-backup"
+n=1
+while [ -e "$OUT-$n" ]; do n=$((n + 1)); done
+OUT="$OUT-$n"
+mkdir "$OUT" || die "Kann $OUT nicht anlegen."
+RC="$(mktemp)"
+
+echo "Ziel: $OUT"
+echo "Interner Speicher: $((bytes / 1048576)) MB. Das dauert, bitte nicht ausschalten."
+
+echo "[1/3] Erstes Lesen ..."
+drop_cache
+h1="$(read_dev "$EMMC" | hash_of)"
+[ -s "$RC" ] && die "Lesefehler auf $EMMC. Sicherung NICHT verwenden."
+
+echo "[2/3] Zweites Lesen und Speichern ..."
+drop_cache
+read_dev "$EMMC" | gzip -c > "$OUT/emmc.img.gz" || die "Schreiben auf den Stick fehlgeschlagen."
+[ -s "$RC" ] && die "Lesefehler auf $EMMC. Sicherung NICHT verwenden."
+
+echo "[3/3] Gespeicherte Datei pruefen ..."
+drop_cache
+got="$(gzip -dc "$OUT/emmc.img.gz" | wc -c)"
+h2="$(gzip -dc "$OUT/emmc.img.gz" | hash_of)"
+[ "$got" -eq "$bytes" ] || die "Sicherung unvollstaendig ($got von $bytes Bytes)."
+if [ "$h1" != "$h2" ]; then
+	mv "$OUT" "$OUT-DEFEKT"
+	die "Die beiden Lesevorgaenge unterscheiden sich. NICHT installieren, der Speicher wird unzuverlaessig gelesen."
+fi
+echo "$h1  emmc.img" > "$OUT/emmc.sha256"
+echo "$bytes" > "$OUT/emmc.bytes"
+
+if [ -r "$PROC_MTD" ]; then
+	grep '^mtd' "$PROC_MTD" | while IFS=': ' read -r dev _ _ name; do
+		num="${dev#mtd}"
+		label="$(echo "$name" | tr -d '"' | tr -c 'A-Za-z0-9\n' '_')"
+		src="$MTD_DEV${num}ro"
+		[ -e "$src" ] || src="$MTD_DEV$num"
+		f="$OUT/flash-$num-$label.bin"
+		if cat "$src" > "$f" && [ "$(hash_of < "$src")" = "$(hash_of < "$f")" ]; then
+			echo "Boot-Flash $label gesichert"
+		else
+			echo "WARNUNG: Boot-Flash $label konnte nicht sauber gesichert werden" >&2
+		fi
+	done
+fi
+(cd "$OUT" && sha256sum flash-*.bin 2>/dev/null > flash.sha256)
+
+rm -f "$RC"
+sync
+echo
+echo "FERTIG: Beide Lesevorgaenge sind identisch, die Sicherung ist gut."
+echo "Kopiere den Ordner $(basename "$OUT") zusaetzlich auf einen PC."

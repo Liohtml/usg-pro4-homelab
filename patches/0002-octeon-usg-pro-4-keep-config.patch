@@ -1,0 +1,20 @@
+Subject: octeon: restore the saved configuration on USG-Pro-4 after sysupgrade
+Status: eigene Ergaenzung zu 0001
+
+sysupgrade legt die gesicherte Konfiguration auf mmcblk0p1 ab. Patch 0001
+traegt das Geraet dort ein, aber nicht in der Gegenstelle, die sie beim
+naechsten Start zurueckholt. Ohne diese Zeile gingen bei jedem Update
+alle Einstellungen verloren.
+
+--- a/target/linux/octeon/base-files/lib/preinit/79_move_config
++++ b/target/linux/octeon/base-files/lib/preinit/79_move_config
+@@ -36,7 +36,8 @@ octeon_move_config() {
+ 			;;
+ 		er|\
+ 		ubnt,edgerouter-4|\
+-		ubnt,edgerouter-6p)
++		ubnt,edgerouter-6p|\
++		ubnt,usg-pro-4)
+ 			move_config "/dev/mmcblk0p1" "vfat"
+ 			;;
+ 		cisco,vedge1000)

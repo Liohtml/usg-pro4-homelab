@@ -1,0 +1,176 @@
+#!/bin/sh
+# homelab-vlans: richtet getrennte Netze ein.
+#
+#   LAN 1 (eth0)  normaler Anschluss fuers Hauptnetz, bleibt wie er ist
+#   LAN 2 (eth1)  Trunk zum Switch: Hauptnetz ohne Tag, VLANs mit Tag
+#
+#   VLAN 10 server  10.10.10.0/24   Internet: ja   erreichbar vom Hauptnetz
+#   VLAN 20 iot     10.10.20.0/24   Internet: ja   erreichbar vom Hauptnetz
+#   VLAN 30 gast    10.10.30.0/24   Internet: ja   komplett getrennt
+#
+#   homelab-vlans apply      einrichten (macht sich nach 3 Minuten selbst
+#                            rueckgaengig, wenn du nicht bestaetigst)
+#   homelab-vlans confirm    behalten
+#   homelab-vlans rollback   Stand vor dem letzten apply zurueckholen
+
+STATE=/etc/homelab-rollback
+PENDING=/tmp/homelab-vlans.pending
+WAIT="${WAIT:-180}"
+AVAHI=/etc/avahi/avahi-daemon.conf
+NETS="server:10 iot:20 gast:30"
+
+reload_all() {
+	[ -n "$NO_RELOAD" ] && return
+	/etc/init.d/network reload
+	/etc/init.d/firewall restart
+	/etc/init.d/dnsmasq restart
+	[ -x /etc/init.d/avahi-daemon ] && /etc/init.d/avahi-daemon restart
+}
+
+save_state() {
+	rm -rf "$STATE"
+	mkdir -p "$STATE"
+	cp /etc/config/network /etc/config/firewall /etc/config/dhcp "$STATE/"
+	[ -f "$AVAHI" ] && cp "$AVAHI" "$STATE/"
+	return 0
+}
+
+restore_state() {
+	[ -f "$STATE/network" ] || { echo "Kein frueherer Stand vorhanden." >&2; return 1; }
+	cp "$STATE/network" "$STATE/firewall" "$STATE/dhcp" /etc/config/
+	[ -f "$STATE/avahi-daemon.conf" ] && cp "$STATE/avahi-daemon.conf" "$AVAHI"
+	rm -f "$PENDING"
+	reload_all
+}
+
+rule() { # name zone proto port
+	uci -q batch <<-EOF
+		set firewall.$1=rule
+		set firewall.$1.name='$1'
+		set firewall.$1.src='$2'
+		set firewall.$1.family='ipv4'
+		set firewall.$1.proto='$3'
+		set firewall.$1.dest_port='$4'
+		set firewall.$1.target='ACCEPT'
+	EOF
+}
+
+forwarding() { # von nach
+	uci -q batch <<-EOF
+		set firewall.fwd_$1_$2=forwarding
+		set firewall.fwd_$1_$2.src='$1'
+		set firewall.fwd_$1_$2.dest='$2'
+	EOF
+}
+
+block_private() { # zone
+	uci -q batch <<-EOF
+		set firewall.private_$1=rule
+		set firewall.private_$1.name='private_$1'
+		set firewall.private_$1.src='$1'
+		set firewall.private_$1.dest='wan'
+		set firewall.private_$1.family='ipv4'
+		set firewall.private_$1.proto='all'
+		add_list firewall.private_$1.dest_ip='10.0.0.0/8'
+		add_list firewall.private_$1.dest_ip='172.16.0.0/12'
+		add_list firewall.private_$1.dest_ip='192.168.0.0/16'
+		set firewall.private_$1.target='REJECT'
+	EOF
+}
+
+configure() {
+	# Hauptnetz: VLAN 1, auf beiden Buchsen ohne Tag
+	uci -q batch <<-EOF
+		set network.vlan1=bridge-vlan
+		set network.vlan1.device='br-lan'
+		set network.vlan1.vlan='1'
+		add_list network.vlan1.ports='eth0:u*'
+		add_list network.vlan1.ports='eth1:u*'
+		set network.lan.device='br-lan.1'
+	EOF
+
+	for entry in $NETS; do
+		net="${entry%%:*}"
+		id="${entry##*:}"
+		uci -q batch <<-EOF
+			set network.vlan$id=bridge-vlan
+			set network.vlan$id.device='br-lan'
+			set network.vlan$id.vlan='$id'
+			add_list network.vlan$id.ports='eth1:t'
+			set network.$net=interface
+			set network.$net.device='br-lan.$id'
+			set network.$net.proto='static'
+			add_list network.$net.ipaddr='10.10.$id.1/24'
+			set dhcp.$net=dhcp
+			set dhcp.$net.interface='$net'
+			set dhcp.$net.start='100'
+			set dhcp.$net.limit='150'
+			set dhcp.$net.leasetime='12h'
+			set firewall.zone_$net=zone
+			set firewall.zone_$net.name='$net'
+			add_list firewall.zone_$net.network='$net'
+			set firewall.zone_$net.input='REJECT'
+			set firewall.zone_$net.output='ACCEPT'
+			set firewall.zone_$net.forward='REJECT'
+		EOF
+		forwarding "$net" wan
+		rule "dhcp_$net" "$net" udp 67
+		rule "dns_$net" "$net" "tcp udp" 53
+	done
+
+	forwarding lan server
+	forwarding lan iot
+
+	# Haengt die Kiste hinter einem anderen Router, liegt dessen Heimnetz auf
+	# der WAN-Seite. Ohne diese Regel kaemen IoT und Gast dort hinein.
+	block_private iot
+	block_private gast
+
+	# Chromecast, Drucker, Sonos & Co. im IoT-Netz vom Hauptnetz aus finden
+	rule mdns_iot iot udp 5353
+	if [ -f "$AVAHI" ]; then
+		sed -i -e 's/^enable-reflector=.*/enable-reflector=yes/' \
+			-e '/^allow-interfaces=/d' \
+			-e '/^\[server\]/a allow-interfaces=br-lan.1,br-lan.20' "$AVAHI"
+	fi
+
+	uci commit network
+	uci commit dhcp
+	uci commit firewall
+}
+
+case "$1" in
+apply)
+	if uci -q get network.vlan1 >/dev/null; then
+		echo "VLANs sind schon eingerichtet." >&2
+		exit 1
+	fi
+	if ! uci show network | grep -q "\.name='br-lan'"; then
+		echo "br-lan nicht gefunden, Netzwerk wurde schon umgebaut. Nichts geaendert." >&2
+		exit 1
+	fi
+	save_state
+	configure
+	token="$$"
+	echo "$token" > "$PENDING"
+	# Laeuft auch weiter, wenn die SSH-Verbindung abreisst
+	setsid sh -c "sleep $WAIT; [ \"\$(cat $PENDING 2>/dev/null)\" = \"$token\" ] && $0 rollback" \
+		</dev/null >/dev/null 2>&1 &
+	reload_all
+	echo "Eingerichtet. Wenn alles geht, innerhalb von $WAIT Sekunden bestaetigen mit:"
+	echo "  homelab-vlans confirm"
+	echo "Sonst stellt sich der alte Stand von selbst wieder her."
+	;;
+confirm)
+	[ -f "$PENDING" ] || { echo "Nichts zu bestaetigen." >&2; exit 1; }
+	rm -f "$PENDING"
+	echo "Gespeichert."
+	;;
+rollback)
+	restore_state && echo "Alter Stand wiederhergestellt."
+	;;
+*)
+	sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
+	exit 1
+	;;
+esac

@@ -1,0 +1,51 @@
+#!/bin/sh
+# usg-restore: spielt eine Sicherung von usg-backup auf den internen
+# Speicher zurueck. Fasst den Boot-Flash niemals an.
+#
+#   usg-restore ORDNER          z. B. usg-restore /mnt/usb/usg-backup-1
+
+EMMC="${EMMC:-/dev/mmcblk0}"
+PROC_MOUNTS="${PROC_MOUNTS:-/proc/mounts}"
+
+die() { echo "FEHLER: $*" >&2; exit 1; }
+hash_of() { sha256sum | cut -d' ' -f1; }
+
+SRC="$1"
+[ -n "$SRC" ] || die "Aufruf: usg-restore ORDNER"
+[ -f "$SRC/emmc.img.gz" ] && [ -f "$SRC/emmc.sha256" ] && [ -f "$SRC/emmc.bytes" ] ||
+	die "$SRC ist keine vollstaendige Sicherung."
+[ -e "$EMMC" ] || die "$EMMC nicht gefunden."
+
+if grep -q "^${EMMC}" "$PROC_MOUNTS" || grep -q "^/dev/loop.* /overlay" "$PROC_MOUNTS" ||
+	grep -q "^/dev/root " "$PROC_MOUNTS"; then
+	die "Der interne Speicher ist in Benutzung. Bitte erst das RAM-Image vom USB-Stick starten."
+fi
+
+if [ -b "$EMMC" ]; then
+	bytes=$(($(cat "/sys/class/block/${EMMC##*/}/size") * 512))
+else
+	bytes=$(wc -c < "$EMMC")
+fi
+[ "$bytes" -eq "$(cat "$SRC/emmc.bytes")" ] ||
+	die "Speichergroesse passt nicht zur Sicherung. Falsches Geraet?"
+
+want="$(cut -d' ' -f1 "$SRC/emmc.sha256")"
+echo "Pruefe die Sicherung ..."
+[ "$(gzip -dc "$SRC/emmc.img.gz" | hash_of)" = "$want" ] || die "Sicherung ist beschaedigt. Nichts geaendert."
+
+echo "Die Sicherung ist in Ordnung."
+echo "ACHTUNG: Der gesamte interne Speicher ($EMMC) wird ueberschrieben."
+printf "Zum Fortfahren JA eingeben: "
+read -r answer
+[ "$answer" = "JA" ] || die "Abgebrochen. Nichts geaendert."
+
+echo "Schreibe ..."
+gzip -dc "$SRC/emmc.img.gz" | dd of="$EMMC" bs=1048576 conv=notrunc 2>/dev/null ||
+	die "Schreibfehler. NICHT neu starten, Vorgang wiederholen."
+sync
+[ -w /proc/sys/vm/drop_caches ] && echo 3 > /proc/sys/vm/drop_caches
+
+echo "Pruefe das Ergebnis ..."
+[ "$(dd if="$EMMC" bs=1048576 2>/dev/null | hash_of)" = "$want" ] ||
+	die "Zurueckgelesene Daten stimmen nicht. NICHT neu starten, Vorgang wiederholen."
+echo "FERTIG. USB-Stick abziehen und neu starten."

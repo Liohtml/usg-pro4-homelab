@@ -1,0 +1,59 @@
+#!/bin/sh
+# usg-probe: sammelt Hardware-Infos in eine Textdatei (liest nur).
+# Grundlage fuer SFP, Luefter und Beschleunigung.
+#
+#   usg-probe [DATEI]           ohne Angabe: /tmp/usg-probe.txt
+
+OUT="${1:-/tmp/usg-probe.txt}"
+
+section() { echo; echo "===== $* ====="; }
+
+{
+	section "System"
+	cat /etc/openwrt_release 2>/dev/null
+	uname -a
+	cat /tmp/sysinfo/board_name /tmp/sysinfo/model 2>/dev/null
+	cat /proc/cpuinfo
+	free
+	cat /proc/cmdline
+
+	section "Speicher"
+	cat /proc/partitions
+	cat /proc/mtd
+	sfdisk -l /dev/mmcblk0 2>&1
+
+	section "Netzwerk"
+	for i in eth0 eth1 eth2 eth3; do
+		[ -e "/sys/class/net/$i" ] || { echo "$i: fehlt"; continue; }
+		echo "--- $i"
+		ethtool "$i" 2>&1
+		ethtool -i "$i" 2>&1
+	done
+	for p in /sys/bus/mdio_bus/devices/*; do
+		[ -e "$p/phy_id" ] && echo "$p $(cat "$p/phy_id") $(cat "$p/phy_interface" 2>/dev/null)"
+	done
+
+	section "I2C (SFP-Module melden sich ueblicherweise auf 50/51)"
+	i2cdetect -l 2>&1
+	for b in /dev/i2c-*; do
+		[ -e "$b" ] && i2cdetect -y -r "${b##*-}" 2>&1
+	done
+
+	section "Sensoren, Luefter, LEDs, GPIO"
+	for h in /sys/class/hwmon/hwmon*; do
+		[ -e "$h/name" ] || continue
+		echo "$h: $(cat "$h/name")"
+		grep -H . "$h"/temp*_input "$h"/fan*_input "$h"/pwm* 2>/dev/null
+	done
+	ls /sys/class/leds
+	cat /sys/kernel/debug/gpio 2>/dev/null
+
+	section "Interrupts"
+	cat /proc/interrupts
+
+	section "Kernel-Protokoll"
+	dmesg
+} > "$OUT" 2>&1
+
+echo "Gespeichert: $OUT"
+echo "Hinweis: Die Datei enthaelt MAC-Adressen und evtl. die Seriennummer."

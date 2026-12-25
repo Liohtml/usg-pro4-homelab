@@ -1,0 +1,7 @@
+build/
+out/
+# enthalten MAC-Adressen und Seriennummern
+printenv*.txt
+usg-probe*.txt
+usg-backup-*/
+*.log
