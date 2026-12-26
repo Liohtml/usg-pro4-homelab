@@ -4,7 +4,7 @@ Dieses Projekt wurde in einem Claude-Chat begonnen. Hier steht alles, was zum We
 
 ## Ziel
 
-Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Homelab, nicht als einziger Internet-Router. Die Bedienung steht in `README.md`.
+Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Homelab, nicht als einziger Internet-Router. Die Bedienung steht in `README.md`. Die Bilder dort zeichnet `docs/bilder/zeichnen.py`, SVG-Dateien nicht von Hand ändern.
 
 ## Stand (26.12.2026)
 
