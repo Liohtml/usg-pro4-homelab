@@ -9,8 +9,8 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 ## Stand (25.12.2026)
 
 - Repository: https://github.com/Liohtml/usg-pro4-homelab (öffentlich). Commits laufen über die GitHub-noreply-Adresse, nur in diesem Repository eingestellt. Bei einem neuen Klon wieder setzen. Dateien immer einzeln stagen, nie `git add -A`.
-- **Bau:** erfolgreich (Actions-Lauf 51829431476, Commit 8062b85, 52 Minuten). Das Image liegt lokal in `out/`, die Prüfsummen stimmen.
-- **RAM-Start auf dem echten Gerät erfolgreich.** Geprüft: beide Kerne, 2 GB RAM, eMMC mit p1 bis p3, USB-Stick, LAN 1 und WAN 1 mit 1000 Mbit, DHCP auf beiden Seiten, Internet, DNS, IPv6-Adresse am WAN, SSH, Weboberfläche mit HTTPS, Messwerte auf Port 9100. Die Lüfter drehen, das Gehäuse war nach rund 25 Minuten nicht heiß (Angabe des Nutzers). Der Schreibzähler des eMMC blieb auf 0.
+- **Bau:** erfolgreich (Actions-Lauf 51844122603, Commit f81b97b, 57 Minuten). Das Image liegt lokal in `out/` und auf dem Stick, die Prüfsummen stimmen. Der Vorgänger 8062b85, mit dem alle Tests unten liefen, liegt in `out/alt-8062b85`.
+- **RAM-Start auf dem echten Gerät erfolgreich.** Geprüft: beide Kerne, 2 GB RAM, eMMC mit p1 bis p3, USB-Stick, LAN 1, LAN 2 und WAN 1 mit 1000 Mbit, DHCP auf beiden Seiten, Internet, DNS, IPv6-Adresse am WAN, SSH, Weboberfläche mit HTTPS, Messwerte auf Port 9100. Die Lüfter drehen, das Gehäuse war nach rund 25 Minuten nicht heiß (Angabe des Nutzers). Der Schreibzähler des eMMC blieb auf 0. Über Nacht lief das RAM-System mehr als 10 Stunden ohne Fehler.
 - **Sicherung gut:** `usg-backup` meldete `FERTIG`, beide Lesevorgänge identisch. Sie liegt auf dem Stick (`usg-backup-1`) und als geprüfte Kopie auf dem PC in `konsole/usg-backup-1`.
 - **Tempo:** Laptop zu USG 529 Mbit/s, USG zu Laptop 941 Mbit/s (iperf3 direkt mit dem USG). Internet-Download durchs USG 93 Mbit/s bei höchstens 14 % Last auf einem Kern, da begrenzt also nicht das USG. Reines Routing mit Gigabit ist nicht gemessen, dafür fehlt ein PC hinter WAN.
 - **Noch nicht installiert.** Es braucht ein ausdrückliches Ja des Nutzers direkt davor.
@@ -19,7 +19,7 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 
 ### Konsole
 
-- Dem USB-Konsolenkabel (Prolific, COM9) fehlt die **Masse**. Es geht nur mit einer zusätzlichen festen Verbindung zwischen Laptop- und USG-Gehäuse. Ohne sie kippen Zeichen, dann nie im Bootloader tippen.
+- Dem USB-Konsolenkabel (Prolific, COM9) fehlt die **Masse**. Es geht nur mit einer zusätzlichen festen Verbindung zwischen Laptop- und USG-Gehäuse. Ohne sie kippen Zeichen, dann nie im Bootloader tippen. Mit angestecktem Laptop-Ladegerät war sie ebenfalls gestört.
 - Vor jedem Befehl im Bootloader das Echo mit dem Gesendeten vergleichen, erst dann Enter schicken.
 - `bootdelay` ist 0: ab der Meldung `U-Boot` laufend Leerzeichen senden, dann hält er an.
 - `printenv`: `bootcmd` lädt `vmlinux.64` vom eMMC (passt), `loadaddr=0x20000000`.
@@ -32,9 +32,8 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 
 ## Nächste Schritte
 
-1. LAN 2 testen (Kabel umstecken).
-2. Neuen Bau abwarten, Prüfsummen vergleichen, beide Dateien auf den Stick, im RAM kurz gegenprüfen (vor allem den Werbefilter).
-3. Installieren, nur nach ausdrücklichem Ja des Nutzers direkt davor.
+1. Neuen Bau f81b97b im RAM kurz gegenprüfen (vor allem den Werbefilter). Vorher die Konsole testen, siehe oben.
+2. Installieren, nur nach ausdrücklichem Ja des Nutzers direkt davor.
 
 ## Sicherheitsregeln
 
@@ -61,7 +60,7 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 - `homelab-vlans`: apply, confirm, rollback und automatische Rücknahme.
 - `usg-backup` und `usg-restore` unter busybox ash mit Testdateien, auch mit fehlerhaftem Lesen, defekter Sicherung und laufendem System. Alle Pfade lassen sich über Umgebungsvariablen umlenken (`EMMC`, `PROC_MTD`, `MTD_DEV`, `PROC_MOUNTS`).
 
-Auf dem Gerät geprüft: siehe Stand. Nicht geprüft: LAN 2, WAN 2, SFP, Routing mit Gigabit, `homelab-vlans` und `usg-restore` auf dem Gerät, `sysupgrade`, IPv6 fürs LAN.
+Auf dem Gerät geprüft: siehe Stand. Nicht geprüft: WAN 2, SFP, Routing mit Gigabit, `homelab-vlans` und `usg-restore` auf dem Gerät, `sysupgrade`, IPv6 fürs LAN.
 
 ## Fremde Tests auf echter Hardware
 
