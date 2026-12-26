@@ -2,7 +2,7 @@
 
 Eigene Firmware auf Basis von OpenWrt 25.12.7 für das Ubiquiti UniFi Security Gateway Pro 4 (Cavium CN6120, 2 × 1 GHz, 2 GB RAM).
 
-**Stand: Der Start im RAM läuft auf echter Hardware, installiert wurde noch nicht.** Starte sie deshalb zuerst nur im RAM (Schritt 3) und installiere erst, wenn alle Tests aus Schritt 5 bestanden sind.
+**Stand: Auf einem echten Gerät installiert und in Betrieb.** Nicht getestet sind SFP, WAN 2, die VLANs und das Zurückspielen der Sicherung. Starte sie auf deinem Gerät trotzdem zuerst nur im RAM (Schritt 3) und installiere erst, wenn alle Tests aus Schritt 5 bestanden sind.
 
 ## Was du brauchst
 

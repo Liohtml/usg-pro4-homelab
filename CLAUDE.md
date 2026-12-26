@@ -6,14 +6,16 @@ Dieses Projekt wurde in einem Claude-Chat begonnen. Hier steht alles, was zum We
 
 Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Homelab, nicht als einziger Internet-Router. Die Bedienung steht in `README.md`.
 
-## Stand (25.12.2026)
+## Stand (26.12.2026)
 
 - Repository: https://github.com/Liohtml/usg-pro4-homelab (öffentlich). Commits laufen über die GitHub-noreply-Adresse, nur in diesem Repository eingestellt. Bei einem neuen Klon wieder setzen. Dateien immer einzeln stagen, nie `git add -A`.
-- **Bau:** erfolgreich (Actions-Lauf 51844122603, Commit f81b97b, 57 Minuten). Das Image liegt lokal in `out/` und auf dem Stick, die Prüfsummen stimmen. Der Vorgänger 8062b85, mit dem alle Tests unten liefen, liegt in `out/alt-8062b85`.
+- **Bau:** erfolgreich (Actions-Lauf 51844122603, Commit f81b97b, 57 Minuten). Das Image liegt lokal in `out/` und auf dem Stick, die Prüfsummen stimmen. Der Vorgänger 8062b85, mit dem die Tests im RAM (Tempo, LAN 2, Dauerlauf) liefen, liegt in `out/alt-8062b85`.
 - **RAM-Start auf dem echten Gerät erfolgreich.** Geprüft: beide Kerne, 2 GB RAM, eMMC mit p1 bis p3, USB-Stick, LAN 1, LAN 2 und WAN 1 mit 1000 Mbit, DHCP auf beiden Seiten, Internet, DNS, IPv6-Adresse am WAN, SSH, Weboberfläche mit HTTPS, Messwerte auf Port 9100. Die Lüfter drehen, das Gehäuse war nach rund 25 Minuten nicht heiß (Angabe des Nutzers). Der Schreibzähler des eMMC blieb auf 0. Über Nacht lief das RAM-System mehr als 10 Stunden ohne Fehler.
 - **Sicherung gut:** `usg-backup` meldete `FERTIG`, beide Lesevorgänge identisch. Sie liegt auf dem Stick (`usg-backup-1`) und als geprüfte Kopie auf dem PC in `konsole/usg-backup-1`.
 - **Tempo:** Laptop zu USG 529 Mbit/s, USG zu Laptop 941 Mbit/s (iperf3 direkt mit dem USG). Internet-Download durchs USG 93 Mbit/s bei höchstens 14 % Last auf einem Kern, da begrenzt also nicht das USG. Reines Routing mit Gigabit ist nicht gemessen, dafür fehlt ein PC hinter WAN.
-- **Noch nicht installiert.** Es braucht ein ausdrückliches Ja des Nutzers direkt davor.
+- **Installiert am 26.12.2026** (f81b97b, mit ausdrücklichem Ja des Nutzers, `sysupgrade -n`). Start vom eMMC mit dem originalen `bootcmd`, danach ein Neustart: Einstellungen, Schlüssel und Zertifikat bleiben erhalten, Internet, DNS, Weboberfläche und Messwerte laufen, Werbefilter mit 341 111 Domains. Nach einem Neustart ist das Gerät nach etwa 45 s erreichbar, der Werbefilter braucht rund eine Minute länger und zeigt so lange 0 Domains.
+- Der originale Kernel liegt noch als `vmlinux.64.previous` auf p1. Das originale Root-Dateisystem auf p2 ist überschrieben, zurück geht es nur mit der Sicherung.
+- **Es ist noch kein Root-Passwort gesetzt.** Das macht der Nutzer selbst.
 - Mitschnitte (Originalstart, `printenv`, RAM-Start) und eine Kopie von boot0, boot1 und eeprom liegen außerhalb des Repositorys im Nachbarordner `konsole/`. Sie enthalten MAC-Adresse und Seriennummer. Dort liegt auch `usg-probe.txt`.
 - Der Rechner des Nutzers läuft mit Windows und WSL.
 
@@ -26,14 +28,15 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 
 ### Offene Mängel
 
-- **Werbefilter (behoben, im neuen Bau noch gegenprüfen):** adblock lud die Listen nur einmal beim Start und blieb leer, wenn WAN später kam. `90-homelab` setzt jetzt `adb_trigger='wan'` und lädt täglich um 4:30 Uhr neu. Beides am laufenden Gerät getestet: 340 863 Domains statt 0.
-- **HTTPS-Zertifikat:** Im RAM-System gültig von 2001 bis 2002, weil dort alle Dateien das Datum 1970 tragen und das Gerät keine Uhr mit Batterie hat. Im Installationspaket tragen die Dateien das Baudatum, danach stellt `sysfixtime` die Uhr. Es sollte dort also stimmen, nach der Installation prüfen.
+- **Werbefilter (behoben und im Bau f81b97b bestätigt):** adblock lud die Listen nur einmal beim Start und blieb leer, wenn WAN später kam. `90-homelab` setzt jetzt `adb_trigger='wan'` und lädt täglich um 4:30 Uhr neu. Beides am Gerät getestet.
+- **HTTPS-Zertifikat:** Im RAM-System gültig von 2001 bis 2002, weil dort alle Dateien das Datum 1970 tragen und das Gerät keine Uhr mit Batterie hat. Im installierten System stimmt es (gültig vom 19.12.2026 bis 20.01.2028).
 - **Temperatur:** kein `hwmon`, es lässt sich nichts auslesen. Am I2C-Bus 0 antworten 0x33, 0x4d, 0x4e und 0x53. 0x4d und 0x4e könnten Temperaturfühler sein, noch nicht untersucht.
 
 ## Nächste Schritte
 
-1. Neuen Bau f81b97b im RAM kurz gegenprüfen (vor allem den Werbefilter). Vorher die Konsole testen, siehe oben.
-2. Installieren, nur nach ausdrücklichem Ja des Nutzers direkt davor.
+1. Prüfen, ob der Nutzer ein Root-Passwort gesetzt hat.
+2. VLANs einrichten, falls gewünscht (README, Schritt 7). Auf dem Gerät noch nicht getestet, LAN 1 als Zugang benutzen.
+3. Weiter mit dem Fahrplan unten.
 
 ## Sicherheitsregeln
 
@@ -60,7 +63,7 @@ Eigene Firmware auf OpenWrt-Basis für ein Ubiquiti USG-Pro-4 (EOL). Einsatz: Ho
 - `homelab-vlans`: apply, confirm, rollback und automatische Rücknahme.
 - `usg-backup` und `usg-restore` unter busybox ash mit Testdateien, auch mit fehlerhaftem Lesen, defekter Sicherung und laufendem System. Alle Pfade lassen sich über Umgebungsvariablen umlenken (`EMMC`, `PROC_MTD`, `MTD_DEV`, `PROC_MOUNTS`).
 
-Auf dem Gerät geprüft: siehe Stand. Nicht geprüft: WAN 2, SFP, Routing mit Gigabit, `homelab-vlans` und `usg-restore` auf dem Gerät, `sysupgrade`, IPv6 fürs LAN.
+Auf dem Gerät geprüft: siehe Stand. Nicht geprüft: WAN 2, SFP, Routing mit Gigabit, `homelab-vlans` und `usg-restore` auf dem Gerät, `sysupgrade` mit Erhalt der Einstellungen (ohne `-n`), IPv6 fürs LAN.
 
 ## Fremde Tests auf echter Hardware
 
